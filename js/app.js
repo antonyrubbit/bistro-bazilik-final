@@ -499,7 +499,40 @@ async function loadMyOrders() {
       const total = document.createElement('strong');
       total.textContent = `Итого: ${order.total_price} ₽`;
 
-      card.append(head, addr, ul, total);
+      const statusBtn = document.createElement('button');
+      statusBtn.type = 'button';
+      statusBtn.className = 'btn btn-outline btn-small js-status-next';
+      statusBtn.textContent = 'Сменить статус';
+      statusBtn.addEventListener('click', async () => {
+        const nextStatus =
+          order.status === 'Готовится' ? 'В пути'
+          : order.status === 'В пути' ? 'Доставлен'
+          : 'Готовится';
+
+        statusBtn.disabled = true;
+        try {
+          const patchRes = await fetch(`/api/orders/${order.id}/status`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: nextStatus }),
+          });
+
+          if (!patchRes.ok) {
+            const body = await patchRes.json().catch(() => ({}));
+            alert(body.detail ?? 'Не удалось сменить статус');
+            return;
+          }
+
+          order.status = nextStatus;
+          badge.textContent = nextStatus;
+        } catch {
+          alert('Нет связи с сервером. Попробуйте позже.');
+        } finally {
+          statusBtn.disabled = false;
+        }
+      });
+
+      card.append(head, addr, ul, total, statusBtn);
       fragment.append(card);
     });
 
@@ -508,7 +541,6 @@ async function loadMyOrders() {
     container.textContent = 'Не удалось загрузить историю заказов.';
   }
 }
-
 async function initAccountPage() {
   const authSection = document.querySelector('#auth-section');
   const profileSection = document.querySelector('#profile-section');
