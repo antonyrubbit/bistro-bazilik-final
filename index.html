@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Бистро «Базилик» — доставка еды</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="logo" href="index.html">
+        <img src="img/logo.svg" alt="Логотип бистро Базилик" width="36" height="36">
+        <span>Базилик</span>
+      </a>
+      <nav class="site-nav" aria-label="Основная навигация">
+        <ul>
+          <li><a href="index.html" aria-current="page">Главная</a></li>
+          <li><a href="menu.html">Меню</a></li>
+          <li><a href="order.html">Заказ <span class="cart-badge is-hidden" id="cart-count">0</span></a></li>
+          <li><a href="contacts.html">Контакты</a></li>
+          <li><a href="account.html" id="nav-account">Кабинет</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="hero-main">
+        <h1>Домашняя кухня с доставкой за 45 минут</h1>
+        <p class="hero-text">Готовим пасту, пиццу на тонком тесте, супы и салаты из свежих продуктов. Доставляем горячим по всему городу ежедневно с 10:00 до 23:00.</p>
+        <a class="btn btn-primary" href="menu.html">Перейти в меню</a>
+      </div>
+
+      <aside class="hero-aside" aria-label="Условия доставки">
+        <div class="hero-stat">
+          <strong>35–45 минут</strong>
+          <span>Среднее время доставки по центру</span>
+        </div>
+        <div class="hero-stat">
+          <strong>10:00 – 23:00</strong>
+          <span>Ежедневно без выходных</span>
+        </div>
+        <div class="hero-stat">
+          <strong>ул. Рубинштейна, 18</strong>
+          <span>Самовывоз и курьерская служба</span>
+        </div>
+      </aside>
+    </section>
+    <section class="weather-box" id="delivery-weather" aria-live="polite">
+      <p class="muted">Оцениваем дорожную ситуацию для расчёта времени доставки...</p>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>Популярные блюда</h2>
+        <a class="text-link" href="menu.html">Смотреть все меню</a>
+      </div>
+
+      <div class="dish-grid" id="popular-grid"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>Бистро «Базилик» — свежая еда с доставкой.</p>
+      <p>Санкт-Петербург, ул. Рубинштейна, д. 18 · <a href="tel:+78125550192">+7 (812) 555-01-92</a></p>
+    </div>
+  </footer>
+  <a class="floating-cart" href="order.html" aria-label="Перейти к корзине заказа">
+    <span>Корзина</span>
+    <span class="floating-cart-count is-hidden" id="floating-cart-count">0</span>
+  </a>
+</body>
+</html>

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Оформление заказа — Бистро «Базилик»</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="logo" href="index.html">
+        <img src="img/logo.svg" alt="Логотип бистро Базилик" width="36" height="36">
+        <span>Базилик</span>
+      </a>
+      <nav class="site-nav" aria-label="Основная навигация">
+        <ul>
+          <li><a href="index.html">Главная</a></li>
+          <li><a href="menu.html">Меню</a></li>
+          <li><a href="order.html">Заказ <span class="cart-badge is-hidden" id="cart-count">0</span></a></li>
+          <li><a href="contacts.html">Контакты</a></li>
+          <li><a href="account.html" id="nav-account">Кабинет</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <h1>Оформление заказа</h1>
+
+    <section class="weather-box" id="delivery-weather" aria-live="polite">
+      <p class="muted">Загружаем данные о погоде для расчета времени доставки...</p>
+    </section>
+
+    <div class="order-layout">
+      <section class="panel">
+        <h2>Состав заказа</h2>
+        <ul class="order-list" id="cart-list"></ul>
+        <p class="empty-msg is-hidden" id="cart-empty">Корзина пуста. <a href="menu.html">Перейти в меню</a></p>
+
+        <div class="order-summary" id="cart-summary">
+          <div class="summary-row">
+            <span>Доставка</span>
+            <span>Бесплатно</span>
+          </div>
+          <div class="summary-row summary-total">
+            <strong>Итого</strong>
+            <strong id="cart-total">0 ₽</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Данные получателя</h2>
+        <form class="stack-form" id="order-form" action="#" method="post" novalidate>
+          <fieldset>
+            <legend>Контактные данные</legend>
+            <div class="field">
+              <label for="customer-name">Имя</label>
+              <input type="text" id="customer-name" name="name" required minlength="2" aria-describedby="err-customer-name">
+              <span class="field-error" id="err-customer-name"></span>
+            </div>
+
+            <div class="field">
+              <label for="customer-phone">Телефон</label>
+              <input type="tel" id="customer-phone" name="phone" required pattern="\+?[0-9\s\-\(\)]{10,18}" placeholder="+7 (999) 123-45-67" aria-describedby="err-customer-phone">
+              <span class="field-error" id="err-customer-phone"></span>
+            </div>
+
+            <div class="field">
+              <label for="address">Адрес доставки</label>
+              <input type="text" id="address" name="address" required minlength="5" placeholder="Улица, дом, квартира" aria-describedby="err-address">
+              <span class="field-error" id="err-address"></span>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Параметры доставки</legend>
+            <div class="field">
+              <label for="delivery-time">Желаемое время</label>
+              <select id="delivery-time" name="delivery_time">
+                <option value="asap">Как можно быстрее</option>
+                <option value="13:00">К 13:00</option>
+                <option value="18:00">К 18:00</option>
+                <option value="20:00">К 20:00</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="comment">Комментарий курьеру</label>
+              <textarea id="comment" name="comment" rows="3" placeholder="Код домофона, этаж"></textarea>
+            </div>
+          </fieldset>
+
+          <button class="btn btn-primary" type="submit">Подтвердить заказ</button>
+          <div class="form-status is-hidden" id="order-status" role="status"></div>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>Бистро «Базилик» — свежая еда с доставкой.</p>
+      <p>Санкт-Петербург, ул. Рубинштейна, д. 18 · <a href="tel:+78125550192">+7 (812) 555-01-92</a></p>
+    </div>
+  </footer>
+</body>
+</html>

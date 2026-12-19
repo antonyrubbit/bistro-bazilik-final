@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Меню — Бистро «Базилик»</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="logo" href="index.html">
+        <img src="img/logo.svg" alt="Логотип бистро Базилик" width="36" height="36">
+        <span>Базилик</span>
+      </a>
+      <nav class="site-nav" aria-label="Основная навигация">
+        <ul>
+          <li><a href="index.html">Главная</a></li>
+          <li><a href="menu.html" aria-current="page">Меню</a></li>
+          <li><a href="order.html">Заказ <span class="cart-badge is-hidden" id="cart-count">0</span></a></li>
+          <li><a href="contacts.html">Контакты</a></li>
+          <li><a href="account.html" id="nav-account">Кабинет</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <h1>Меню бистро</h1>
+
+    <section class="filters" aria-label="Фильтрация и сортировка меню">
+      <form class="filter-form" action="#" method="get" id="filter-form">
+        <div class="field">
+          <label for="category">Категория</label>
+          <select id="category" name="category">
+            <option value="all">Все блюда</option>
+            <option value="pizza">Пицца</option>
+            <option value="pasta">Паста и горячее</option>
+            <option value="soup">Супы</option>
+            <option value="salad">Салаты</option>
+            <option value="dessert">Десерты и напитки</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="sort">Сортировка</label>
+          <select id="sort" name="sort">
+            <option value="default">По умолчанию</option>
+            <option value="price-asc">Сначала дешевле</option>
+            <option value="price-desc">Сначала дороже</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="search">Поиск по названию</label>
+          <input type="search" id="search" name="search" placeholder="Например, паста">
+        </div>
+
+        <button class="btn btn-primary" type="submit">Применить</button>
+      </form>
+    </section>
+
+    <section class="section">
+      <h2>Все позиции</h2>
+      <div class="dish-grid" id="dish-grid"></div>
+      <p id="menu-empty" class="empty-msg is-hidden">По вашему запросу блюд не найдено.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>Бистро «Базилик» — свежая еда с доставкой.</p>
+      <p>Санкт-Петербург, ул. Рубинштейна, д. 18 · <a href="tel:+78125550192">+7 (812) 555-01-92</a></p>
+    </div>
+  </footer>
+  <a class="floating-cart" href="order.html" aria-label="Перейти к корзине заказа">
+    <span>Корзина</span>
+    <span class="floating-cart-count is-hidden" id="floating-cart-count">0</span>
+  </a>
+
+</body>
+</html>

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Контакты — Бистро «Базилик»</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="logo" href="index.html">
+        <img src="img/logo.svg" alt="Логотип бистро Базилик" width="36" height="36">
+        <span>Базилик</span>
+      </a>
+      <nav class="site-nav" aria-label="Основная навигация">
+        <ul>
+          <li><a href="index.html">Главная</a></li>
+          <li><a href="menu.html">Меню</a></li>
+          <li><a href="order.html">Заказ <span class="cart-badge is-hidden" id="cart-count">0</span></a></li>
+          <li><a href="contacts.html" aria-current="page">Контакты</a></li>
+          <li><a href="account.html" id="nav-account">Кабинет</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <h1>Контакты</h1>
+
+    <div class="contacts-layout">
+      <section class="panel">
+        <h2>Как нас найти</h2>
+        <p class="slogan">Свежие продукты, честные порции и горячая доставка каждый день.</p>
+        <address class="contact-details">
+          <p><strong>Адрес:</strong> Санкт-Петербург, ул. Рубинштейна, д. 18</p>
+          <p><strong>Телефон:</strong> <a href="tel:+78125550192">+7 (812) 555-01-92</a></p>
+          <p><strong>Почта:</strong> <a href="mailto:hello@bazilik-bistro.ru">hello@bazilik-bistro.ru</a></p>
+          <p><strong>Режим работы:</strong> ежедневно с 10:00 до 23:00</p>
+        </address>
+      </section>
+
+      <section class="panel">
+        <h2>Обратная связь</h2>
+        <form class="stack-form" id="feedback-form" action="#" method="post" novalidate>
+          <div class="field">
+            <label for="fb-name">Ваше имя</label>
+            <input type="text" id="fb-name" name="name" required minlength="2" aria-describedby="err-fb-name">
+            <span class="field-error" id="err-fb-name"></span>
+          </div>
+
+          <div class="field">
+            <label for="fb-email">Электронная почта</label>
+            <input type="email" id="fb-email" name="email" required aria-describedby="err-fb-email">
+            <span class="field-error" id="err-fb-email"></span>
+          </div>
+
+          <div class="field">
+            <label for="fb-message">Сообщение</label>
+            <textarea id="fb-message" name="message" rows="4" required minlength="10" aria-describedby="err-fb-message"></textarea>
+            <span class="field-error" id="err-fb-message"></span>
+          </div>
+
+          <button class="btn btn-primary" type="submit">Отправить сообщение</button>
+          <div class="form-status is-hidden" id="fb-status" role="status"></div>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>Бистро «Базилик» — свежая еда с доставкой.</p>
+      <p>Санкт-Петербург, ул. Рубинштейна, д. 18 · <a href="tel:+78125550192">+7 (812) 555-01-92</a></p>
+    </div>
+  </footer>
+  <a class="floating-cart" href="order.html" aria-label="Перейти к корзине заказа">
+    <span>Корзина</span>
+    <span class="floating-cart-count is-hidden" id="floating-cart-count">0</span>
+  </a>
+</body>
+</html>
