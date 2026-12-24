@@ -1,11 +1,18 @@
 const CART_KEY = 'bazilik_cart';
-const TRAFFIC_URL = '/api/traffic';
+const MAX_QTY = 50;
 
 // --- Корзина (localStorage) ---
 
 function getCart() {
   try {
-    return JSON.parse(localStorage.getItem(CART_KEY) ?? '[]');
+    const items = new Map();
+    for (const item of JSON.parse(localStorage.getItem(CART_KEY) ?? '[]')) {
+      const id = Number(item.id);
+      if (!Number.isInteger(id) || !Number.isInteger(item.qty) || item.qty < 1) continue;
+      const qty = Math.min(MAX_QTY, (items.get(id)?.qty ?? 0) + item.qty);
+      items.set(id, { ...item, id, qty });
+    }
+    return [...items.values()];
   } catch {
     return [];
   }
@@ -31,6 +38,10 @@ function addToCart(item) {
   const existing = cart.find(entry => Number(entry.id) === Number(item.id));
 
   if (existing) {
+    if (existing.qty >= MAX_QTY) {
+      alert('В корзине уже 50 порций этого блюда.');
+      return false;
+    }
     existing.qty += 1;
   } else {
     cart.push({ id: Number(item.id), name: item.name, price: Number(item.price), qty: 1 });
@@ -44,6 +55,7 @@ function addToCart(item) {
       floatingCart.classList.remove('is-updated');
     }, 250);
   }
+  return true;
 }
 
 // --- Создание карточки блюда (без innerHTML) ---
@@ -156,7 +168,20 @@ async function initMenu() {
   const sortSelect = form.querySelector('#sort');
   const searchInput = form.querySelector('#search');
 
+  const url = new URL(location.href);
+  for (const select of [categorySelect, sortSelect]) {
+    const saved = url.searchParams.get(select.id);
+    if ([...select.options].some(option => option.value === saved)) select.value = saved;
+  }
+  searchInput.value = url.searchParams.get('search') ?? '';
+
   function applyFilters() {
+    for (const field of [categorySelect, sortSelect, searchInput]) {
+      const value = field.value.trim();
+      if (value && value !== field.options?.[0].value) url.searchParams.set(field.id, value);
+      else url.searchParams.delete(field.id);
+    }
+    history.replaceState(null, '', url);
     const category = categorySelect.value;
     const query = searchInput.value.trim().toLowerCase();
     const sortMode = sortSelect.value;
@@ -191,6 +216,7 @@ async function initMenu() {
     event.preventDefault();
     applyFilters();
   });
+  applyFilters();
   categorySelect.addEventListener('change', applyFilters);
   sortSelect.addEventListener('change', applyFilters);
   searchInput.addEventListener('input', applyFilters);
@@ -200,12 +226,13 @@ async function initMenu() {
     if (!btn) return;
 
     const card = btn.closest('.card');
-    addToCart({
+    const added = addToCart({
       id: card.dataset.id,
       name: card.dataset.name,
       price: Number(card.dataset.price),
     });
 
+    if (!added) return;
     btn.textContent = 'Добавлено';
     setTimeout(() => {
       btn.textContent = 'В корзину';
@@ -220,7 +247,11 @@ async function initDishPage() {
   if (!container) return;
 
   const params = new URLSearchParams(window.location.search);
-  const dishId = params.get('id') ?? '1';
+  const dishId = params.get('id');
+  if (!/^[1-9][0-9]*$/.test(dishId)) {
+    container.textContent = 'Блюдо не найдено.';
+    return;
+  }
 
   try {
     const res = await fetch(`/api/dishes/${encodeURIComponent(dishId)}`);
@@ -275,7 +306,8 @@ async function initDishPage() {
     addBtn.className = 'btn btn-primary';
     addBtn.textContent = 'Добавить в корзину';
     addBtn.addEventListener('click', () => {
-      addToCart({ id: dish.id, name: dish.name, price: dish.price });
+      const added = addToCart({ id: dish.id, name: dish.name, price: dish.price });
+      if (!added) return;
       addBtn.textContent = 'Добавлено в корзину';
       setTimeout(() => {
         addBtn.textContent = 'Добавить в корзину';
@@ -340,6 +372,7 @@ function renderCart() {
     const incBtn = document.createElement('button');
     incBtn.type = 'button';
     incBtn.className = 'btn btn-outline btn-small js-qty-inc';
+    incBtn.disabled = item.qty >= MAX_QTY;
     incBtn.textContent = '+';
     incBtn.setAttribute('aria-label', `Увеличить количество ${item.name}`);
 
@@ -361,6 +394,25 @@ function initOrderPage() {
   const statusBox = document.querySelector('#order-status');
   if (!list || !form) return;
 
+  const delivery = form.elements.delivery_time;
+  async function loadSlots() {
+    try {
+      const res = await fetch('/api/schedule');
+      if (!res.ok) throw new Error();
+      const { slots } = await res.json();
+      const previous = delivery.value;
+      delivery.replaceChildren(...slots.map(slot =>
+        new Option(slot === 'asap' ? 'Как можно быстрее' : 'К ' + slot, slot)));
+      if (!slots.length) delivery.add(new Option('На сегодня доставка закрыта', ''));
+      if (slots.includes(previous)) delivery.value = previous;
+      delivery.disabled = !slots.length;
+      form.querySelector('[type="submit"]').disabled = !slots.length;
+    } catch {
+      delivery.replaceChildren(new Option('Обновите страницу для загрузки времени', ''));
+      delivery.disabled = true;
+    }
+  }
+  loadSlots();
   renderCart();
 
   list.addEventListener('click', event => {
@@ -373,6 +425,7 @@ function initOrderPage() {
     if (!entry) return;
 
     if (event.target.closest('.js-qty-inc')) {
+      if (entry.qty >= MAX_QTY) return;
       entry.qty += 1;
     } else if (event.target.closest('.js-qty-dec')) {
       entry.qty -= 1;
@@ -391,6 +444,11 @@ function initOrderPage() {
       return;
     }
 
+    if (!delivery.value) {
+      await loadSlots();
+      showFormStatus(statusBox, 'Проверьте доступное время доставки.', true);
+      return;
+    }
     const data = new FormData(form);
     const payload = {
       customer_name: data.get('name'),
@@ -398,7 +456,7 @@ function initOrderPage() {
       address: data.get('address'),
       delivery_time: data.get('delivery_time'),
       comment: data.get('comment') ?? '',
-      items: cart.map(item => ({ dish_id: Number(item.id), quantity: item.qty })),
+      items: cart.map(item => ({ dish_id: Number(item.id), quantity: item.qty, price: item.price })),
     };
 
     try {
@@ -408,6 +466,16 @@ function initOrderPage() {
         body: JSON.stringify(payload),
       });
 
+      if (res.status === 409) {
+        const catalog = await fetch('/api/dishes');
+        if (!catalog.ok) throw new Error();
+        const prices = new Map((await catalog.json()).map(dish => [dish.id, dish.price]));
+        saveCart(getCart().map(item => ({ ...item, price: prices.get(item.id) ?? item.price })));
+        renderCart();
+        showFormStatus(statusBox, 'Цены изменились. Проверьте обновлённую сумму и подтвердите заказ ещё раз.', true);
+        return;
+      }
+      if (res.status === 400) await loadSlots();
       if (res.status === 401) {
         showFormStatus(statusBox, 'Для оформления заказа войдите в аккаунт на странице «Кабинет».', true);
         return;
@@ -415,7 +483,7 @@ function initOrderPage() {
 
       const body = await res.json();
       if (!res.ok) {
-        showFormStatus(statusBox, body.detail ?? 'Ошибка при оформлении заказа.', true);
+        showFormStatus(statusBox, typeof body.detail === 'string' ? body.detail : 'Ошибка при оформлении заказа.', true);
         return;
       }
 
@@ -499,40 +567,23 @@ async function loadMyOrders() {
       const total = document.createElement('strong');
       total.textContent = `Итого: ${order.total_price} ₽`;
 
-      const statusBtn = document.createElement('button');
-      statusBtn.type = 'button';
-      statusBtn.className = 'btn btn-outline btn-small js-status-next';
-      statusBtn.textContent = 'Сменить статус';
-      statusBtn.addEventListener('click', async () => {
-        const nextStatus =
-          order.status === 'Готовится' ? 'В пути'
-          : order.status === 'В пути' ? 'Доставлен'
-          : 'Готовится';
-
-        statusBtn.disabled = true;
-        try {
-          const patchRes = await fetch(`/api/orders/${order.id}/status`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ status: nextStatus }),
-          });
-
-          if (!patchRes.ok) {
-            const body = await patchRes.json().catch(() => ({}));
-            alert(body.detail ?? 'Не удалось сменить статус');
-            return;
+      card.append(head, addr, ul, total);
+      if (order.status === 'Готовится') {
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.className = 'btn btn-outline btn-small';
+        cancel.textContent = 'Отменить заказ';
+        cancel.onclick = async () => {
+          cancel.disabled = true;
+          try {
+            await post('/api/orders/' + order.id + '/cancel');
+          } catch (error) {
+            alert(error.message);
           }
-
-          order.status = nextStatus;
-          badge.textContent = nextStatus;
-        } catch {
-          alert('Нет связи с сервером. Попробуйте позже.');
-        } finally {
-          statusBtn.disabled = false;
-        }
-      });
-
-      card.append(head, addr, ul, total, statusBtn);
+          await loadMyOrders();
+        };
+        card.append(cancel);
+      }
       fragment.append(card);
     });
 
@@ -541,6 +592,42 @@ async function loadMyOrders() {
     container.textContent = 'Не удалось загрузить историю заказов.';
   }
 }
+async function post(path, payload) {
+  let res;
+  try {
+    res = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    throw new Error('Нет связи с сервером.');
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(typeof body.detail === 'string' ? body.detail : 'Проверьте заполнение полей.');
+  }
+}
+
+async function loadReservations() {
+  const box = document.querySelector('#reservations');
+  box.textContent = 'Загружаем брони…';
+  try {
+    const res = await fetch('/api/reservations/my');
+    if (!res.ok) throw new Error();
+    const rows = await res.json();
+    box.textContent = rows.length ? '' : 'У вас пока нет броней.';
+    for (const row of rows) {
+      const card = document.createElement('article');
+      card.className = 'order-card';
+      card.textContent = row.day.split('-').reverse().join('.') + ' в ' + row.slot + ' · Гостей: ' + row.guests;
+      box.append(card);
+    }
+  } catch {
+    box.textContent = 'Не удалось загрузить брони.';
+  }
+}
+
 async function initAccountPage() {
   const authSection = document.querySelector('#auth-section');
   const profileSection = document.querySelector('#profile-section');
@@ -557,6 +644,7 @@ async function initAccountPage() {
         document.querySelector('#profile-email').textContent = user.email;
         updateNavAuth();
         loadMyOrders();
+        loadReservations();
       } else {
         profileSection.classList.add('is-hidden');
         authSection.classList.remove('is-hidden');
@@ -578,7 +666,7 @@ async function initAccountPage() {
       });
       const body = await res.json();
       if (!res.ok) {
-        showFormStatus(loginStatus, body.detail ?? 'Ошибка входа', true);
+        showFormStatus(loginStatus, typeof body.detail === 'string' ? body.detail : 'Ошибка входа', true);
         return;
       }
       loginForm.reset();
@@ -604,7 +692,7 @@ async function initAccountPage() {
       });
       const body = await res.json();
       if (!res.ok) {
-        showFormStatus(regStatus, body.detail ?? 'Ошибка регистрации', true);
+        showFormStatus(regStatus, typeof body.detail === 'string' ? body.detail : 'Ошибка регистрации', true);
         return;
       }
       regForm.reset();
@@ -614,12 +702,38 @@ async function initAccountPage() {
     }
   });
 
-  document.querySelector('#logout-btn').addEventListener('click', async () => {
-    await fetch('/api/logout', { method: 'POST' });
-    document.querySelector('#nav-account').textContent = 'Кабинет';
-    refreshState();
+  const reservation = document.querySelector('#reservation-form');
+  fetch('/api/schedule').then(res => res.json()).then(({ day }) => {
+    reservation.elements.day.min = day;
+  }).catch(() => {}); // Сервер также проверяет дату при отправке.
+  bindValidation(reservation, async () => {
+    const status = document.querySelector('#reservation-status');
+    const data = Object.fromEntries(new FormData(reservation));
+    data.guests = Number(data.guests);
+    try {
+      await post('/api/reservations', data);
+      reservation.reset();
+      showFormStatus(status, 'Столик забронирован.', false);
+      await loadReservations();
+    } catch (error) {
+      showFormStatus(status, error.message, true);
+    }
   });
 
+  async function endSession(path, data) {
+    try {
+      await post(path, data);
+      localStorage.removeItem(CART_KEY);
+      if (data) alert('Пароль изменён. Войдите заново.');
+      location.reload();
+    } catch (error) {
+      showFormStatus(document.querySelector('#password-status'), error.message, true);
+    }
+  }
+  const password = document.querySelector('#password-form');
+  bindValidation(password, () => endSession('/api/password', Object.fromEntries(new FormData(password))));
+  document.querySelector('#logout-btn').onclick = () => endSession('/api/logout');
+  document.querySelector('#logout-all').onclick = () => endSession('/api/logout-all');
   refreshState();
 }
 
@@ -640,6 +754,15 @@ function clearFieldError(field) {
 }
 
 function validateField(field) {
+  const value = field.value.trim();
+  if (field.required && (!value || value.length < field.minLength)) {
+    showFieldError(field, value ? 'Минимум символов: ' + field.minLength : 'Заполните это поле');
+    return false;
+  }
+  if (field.type === 'tel' && (!/^[+]?[0-9 ()-]+$/.test(value) || !/^\d{10,15}$/.test(value.replace(/\D/g, '')))) {
+    showFieldError(field, 'Укажите телефон с 10–15 цифрами');
+    return false;
+  }
   if (field.validity.valid) {
     clearFieldError(field);
     return true;
@@ -673,11 +796,18 @@ function bindValidation(form, onValid) {
     field.addEventListener('input', () => validateField(field));
   });
 
-  form.addEventListener('submit', event => {
+  form.addEventListener('submit', async event => {
     event.preventDefault();
+    const submit = form.querySelector('[type="submit"]');
+    if (submit.disabled) return;
     const results = fields.map(validateField);
     if (results.every(Boolean)) {
-      onValid();
+      submit.disabled = true;
+      try {
+        await onValid();
+      } finally {
+        submit.disabled = Boolean(form.elements.delivery_time?.disabled);
+      }
     }
   });
 }
@@ -687,18 +817,18 @@ function initFeedbackForm() {
   const statusBox = document.querySelector('#fb-status');
   if (!form) return;
 
-  bindValidation(form, () => {
-    const data = new FormData(form);
-    showFormStatus(
-      statusBox,
-      `Спасибо, ${data.get('name')}! Сообщение проверено и принято.`,
-      false
-    );
-    form.reset();
+  bindValidation(form, async () => {
+    try {
+      await post('/api/feedback', Object.fromEntries(new FormData(form)));
+      showFormStatus(statusBox, 'Спасибо! Ваше обращение сохранено.', false);
+      form.reset();
+    } catch (error) {
+      showFormStatus(statusBox, error.message, true);
+    }
   });
 }
 
-// --- Дорожная обстановка и оценка доставки ---
+// --- Погода и оценка доставки ---
 
 async function loadTraffic() {
   const box = document.getElementById('delivery-weather');
@@ -736,6 +866,13 @@ async function loadTraffic() {
     if (retry) retry.addEventListener('click', loadTraffic);
   }
 }
+
+window.addEventListener('storage', event => {
+  if (event.key === CART_KEY) {
+    updateCartBadge();
+    renderCart();
+  }
+});
 
 // --- Запуск ---
 

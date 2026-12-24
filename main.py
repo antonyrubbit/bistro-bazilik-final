@@ -1,14 +1,15 @@
+import re
 import os
 import secrets
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import bcrypt
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from db import get_conn, init_db
 
@@ -34,23 +35,32 @@ app.mount("/img", StaticFiles(directory=BASE_DIR / "img"), name="img")
 
 # --- Модели входных данных ---
 
-class RegisterIn(BaseModel):
+SESSION_SECONDS = 7 * 86400
+DELIVERY_SLOTS = ("13:00", "18:00", "20:00")
+
+
+class Form(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+
+class RegisterIn(Form):
     name: str = Field(min_length=2, max_length=60)
     email: str = Field(min_length=5, max_length=120)
     password: str = Field(min_length=6, max_length=100)
 
 
-class LoginIn(BaseModel):
+class LoginIn(Form):
     email: str
     password: str
 
 
 class OrderItemIn(BaseModel):
-    dish_id: int
-    quantity: int = Field(ge=1, le=50)
+    dish_id: int = Field(strict=True, gt=0, le=2**63-1)
+    price: int | None = None
+    quantity: int = Field(strict=True, ge=1, le=50)
 
 
-class OrderIn(BaseModel):
+class OrderIn(Form):
     customer_name: str = Field(min_length=2, max_length=60)
     phone: str = Field(min_length=10, max_length=25)
     address: str = Field(min_length=5, max_length=200)
@@ -58,11 +68,50 @@ class OrderIn(BaseModel):
     comment: str = ""
     items: list[OrderItemIn] = Field(min_length=1)
 
-class OrderStatusIn(BaseModel):
-    status: str = Field(min_length=3, max_length=40)
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, value):
+        if not re.fullmatch(r"[+]?[0-9 ()-]+", value) or not 10 <= len(re.findall("[0-9]", value)) <= 15:
+            raise ValueError("Укажите телефон с 10–15 цифрами")
+        return value
+
+
+class PasswordIn(Form):
+    current_password: str
+    new_password: str = Field(min_length=6, max_length=100)
+
+
+class ReservationIn(Form):
+    day: date
+    slot: str = Field(pattern=r"^(1[0-9]|2[0-2]):(00|30)$")
+    guests: int = Field(strict=True, ge=1, le=12)
+
+
+class FeedbackIn(Form):
+    name: str = Field(min_length=2, max_length=60)
+    email: str = Field(max_length=120, pattern=r"^[^@\s]+@[^@\s]+$")
+    message: str = Field(min_length=10, max_length=3000)
+
+
+def local_now():
+    return datetime.now(SPB_TZ)
+
+
+@app.get("/api/schedule")
+def schedule():
+    now = local_now()
+    clock = now.strftime("%H:%M")
+    slots = [slot for slot in DELIVERY_SLOTS if clock < slot < "23:00" and slot >= "10:00"]
+    if "10:00" <= clock < "23:00":
+        slots.insert(0, "asap")
+    return {"day": now.date().isoformat(), "slots": slots}
+
+
 # --- Вспомогательные функции авторизации ---
 
 def hash_password(password: str) -> str:
+    if len(password.encode()) > 72:
+        raise HTTPException(400, "Пароль должен занимать не более 72 байт UTF-8")
     return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
@@ -86,9 +135,9 @@ def get_current_user(request: Request) -> dict:
             SELECT u.id, u.name, u.email
             FROM sessions s
             JOIN users u ON u.id = s.user_id
-            WHERE s.token = ?
+            WHERE s.token = ? AND datetime(s.created_at) > datetime('now', ?)
             """,
-            (token,),
+            (token, f"-{SESSION_SECONDS} seconds"),
         ).fetchone()
 
     if not row:
@@ -187,10 +236,11 @@ def register(payload: RegisterIn, response: Response):
     response.set_cookie(
         key=SESSION_COOKIE,
         value=token,
+        max_age=SESSION_SECONDS,
         httponly=True,
         samesite="lax",
         secure=COOKIE_SECURE,
-    )   
+    )
     return {"id": user_id, "name": payload.name.strip(), "email": email}
 
 
@@ -198,6 +248,7 @@ def register(payload: RegisterIn, response: Response):
 def login(payload: LoginIn, response: Response):
     email = payload.email.strip().lower()
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         user = conn.execute(
             "SELECT id, name, email, password_hash FROM users WHERE email = ?",
             (email,),
@@ -215,6 +266,7 @@ def login(payload: LoginIn, response: Response):
     response.set_cookie(
         key=SESSION_COOKIE,
         value=token,
+        max_age=SESSION_SECONDS,
         httponly=True,
         samesite="lax",
         secure=COOKIE_SECURE,
@@ -237,23 +289,88 @@ def me(user: dict = Depends(get_current_user)):
     return user
 
 
+@app.post("/api/logout-all")
+def logout_all(response: Response, user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        conn.execute("DELETE FROM sessions WHERE user_id = ?", (user["id"],))
+    response.delete_cookie(SESSION_COOKIE)
+    return {"ok": True}
+
+
+@app.post("/api/password")
+def change_password(payload: PasswordIn, response: Response, user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT password_hash FROM users WHERE id = ?", (user["id"],)).fetchone()
+        if not verify_password(payload.current_password, row["password_hash"]):
+            raise HTTPException(400, "Неверный текущий пароль")
+        conn.execute("UPDATE users SET password_hash = ? WHERE id = ?",
+                     (hash_password(payload.new_password), user["id"]))
+        conn.execute("DELETE FROM sessions WHERE user_id = ?", (user["id"],))
+    response.delete_cookie(SESSION_COOKIE)
+    return {"ok": True}
+
+
+@app.post("/api/feedback", status_code=201)
+def feedback(payload: FeedbackIn):
+    with get_conn() as conn:
+        conn.execute("INSERT INTO feedback(name,email,message,created_at) VALUES (?,?,?,?)",
+                     (payload.name, payload.email, payload.message, now_iso()))
+    return {"ok": True}
+
+
+@app.post("/api/reservations", status_code=201)
+def reserve(payload: ReservationIn, user: dict = Depends(get_current_user)):
+    now = local_now()
+    if (payload.day, payload.slot) <= (now.date(), now.strftime("%H:%M")):
+        raise HTTPException(400, "Выберите будущее время по Санкт-Петербургу")
+    with get_conn() as conn:
+        cur = conn.execute(
+            "INSERT INTO reservations(user_id, day, slot, guests) VALUES (?,?,?,?) "
+            "ON CONFLICT(user_id, day, slot) DO NOTHING",
+            (user["id"], payload.day.isoformat(), payload.slot, payload.guests),
+        )
+        if not cur.rowcount:
+            raise HTTPException(409, "У вас уже есть бронь на это время")
+    return {"id": cur.lastrowid}
+
+
+@app.get("/api/reservations/my")
+def reservations(user: dict = Depends(get_current_user)):
+    with get_conn() as conn:
+        rows = conn.execute("SELECT id, day, slot, guests FROM reservations "
+                            "WHERE user_id = ? ORDER BY day, slot", (user["id"],))
+        return [dict(row) for row in rows]
+
+
 # --- API: заказы ---
 
 @app.post("/api/orders", status_code=201)
 def create_order(payload: OrderIn, user: dict = Depends(get_current_user)):
+    if payload.delivery_time not in schedule()["slots"]:
+        raise HTTPException(400, "Выберите доступное время доставки. Работаем с 10:00 до 23:00 МСК")
+    quantities = {}
+    prices = {}
+    for item in payload.items:
+        key = item.dish_id
+        quantities[key] = quantities.get(key, 0) + item.quantity
+        if quantities[key] > 50:
+            raise HTTPException(400, "Не более 50 порций одного блюда")
+        if item.price is not None:
+            prices.setdefault(key, set()).add(item.price)
+
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         total = 0
         resolved_items = []
-
-        for item in payload.items:
-            dish = conn.execute(
-                "SELECT id, price FROM dishes WHERE id = ?",
-                (item.dish_id,),
-            ).fetchone()
+        for key, quantity in quantities.items():
+            dish = conn.execute("SELECT price FROM dishes WHERE id = ?", (key,)).fetchone()
             if not dish:
-                raise HTTPException(status_code=400, detail=f"Блюдо #{item.dish_id} не найдено")
-            total += dish["price"] * item.quantity
-            resolved_items.append((dish["id"], item.quantity, dish["price"]))
+                raise HTTPException(400, f"Блюдо #{key} не найдено")
+            if key in prices and prices[key] != {dish["price"]}:
+                raise HTTPException(409, "Цены изменились")
+            total += dish["price"] * quantity
+            resolved_items.append((key, quantity, dish["price"]))
 
         cur = conn.execute(
             """
@@ -312,30 +429,21 @@ def my_orders(user: dict = Depends(get_current_user)):
 
     return result
 
-@app.patch("/api/orders/{order_id}/status")
-def update_order_status(
-    order_id: int,
-    payload: OrderStatusIn,
-    user: dict = Depends(get_current_user),
-):
-    allowed = {"Готовится", "В пути", "Доставлен", "Отменён"}
-    if payload.status not in allowed:
-        raise HTTPException(status_code=400, detail="Недопустимый статус заказа")
 
+
+@app.post("/api/orders/{order_id}/cancel")
+def cancel_order(order_id: int, user: dict = Depends(get_current_user)):
     with get_conn() as conn:
-        order = conn.execute(
-            "SELECT id FROM orders WHERE id = ? AND user_id = ?",
+        cur = conn.execute(
+            "UPDATE orders SET status = 'Отменён' "
+            "WHERE id = ? AND user_id = ? AND status = 'Готовится'",
             (order_id, user["id"]),
-        ).fetchone()
-        if not order:
-            raise HTTPException(status_code=404, detail="Заказ не найден")
-
-        conn.execute(
-            "UPDATE orders SET status = ? WHERE id = ? AND user_id = ?",
-            (payload.status, order_id, user["id"]),
         )
+        if not cur.rowcount:
+            raise HTTPException(409, "Можно отменить только свой готовящийся заказ")
+    return {"id": order_id, "status": "Отменён"}
 
-    return {"id": order_id, "status": payload.status}
+
 # --- HTML-страницы ---
 
 @app.get("/")

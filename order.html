@@ -64,7 +64,7 @@
 
             <div class="field">
               <label for="customer-phone">Телефон</label>
-              <input type="tel" id="customer-phone" name="phone" required pattern="\+?[0-9\s\-\(\)]{10,18}" placeholder="+7 (999) 123-45-67" aria-describedby="err-customer-phone">
+              <input type="tel" id="customer-phone" name="phone" required maxlength="25" placeholder="+7 (999) 123-45-67" aria-describedby="err-customer-phone">
               <span class="field-error" id="err-customer-phone"></span>
             </div>
 
@@ -78,12 +78,9 @@
           <fieldset>
             <legend>Параметры доставки</legend>
             <div class="field">
-              <label for="delivery-time">Желаемое время</label>
-              <select id="delivery-time" name="delivery_time">
-                <option value="asap">Как можно быстрее</option>
-                <option value="13:00">К 13:00</option>
-                <option value="18:00">К 18:00</option>
-                <option value="20:00">К 20:00</option>
+              <label for="delivery-time">Доставка сегодня (МСК, 10:00–23:00)</label>
+              <select id="delivery-time" name="delivery_time" required>
+                <option value="">Проверяем время доставки…</option>
               </select>
             </div>
 
