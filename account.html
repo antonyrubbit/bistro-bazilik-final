@@ -88,10 +88,49 @@
         <button class="btn btn-outline" type="button" id="logout-btn">Выйти</button>
       </div>
 
+      <div class="order-layout section">
+        <section class="panel">
+          <h2>Забронировать столик</h2>
+          <p class="muted">Ежедневно с 10:00 до 23:00 по Санкт-Петербургу.</p>
+          <form id="reservation-form" class="stack-form">
+            <label class="field">Дата<input type="date" name="day" required></label>
+            <label class="field">Время визита
+              <input type="time" name="slot" min="10:00" max="22:30" step="1800" required>
+            </label>
+            <span class="muted">Начало каждые 30 минут. Последняя посадка в 22:30.</span>
+            <label class="field">Количество гостей (1–12)
+              <input type="number" name="guests" min="1" max="12" value="2" required>
+            </label>
+            <button type="submit" class="btn btn-primary">Забронировать</button>
+            <div class="form-status is-hidden" role="status" id="reservation-status"></div>
+          </form>
+        </section>
+        <section class="panel">
+          <h2>Мои брони</h2>
+          <div class="orders-grid" id="reservations" aria-live="polite"></div>
+        </section>
+      </div>
       <section class="section">
         <h2>Мои заказы</h2>
         <div id="orders-container" class="orders-grid"></div>
         <p class="empty-msg is-hidden" id="orders-empty">У вас пока нет заказов. <a href="menu.html">Перейти в меню</a></p>
+      </section>
+      <section class="panel section">
+        <h2>Безопасность аккаунта</h2>
+        <p>После смены пароля потребуется снова войти на всех устройствах.</p>
+        <form class="stack-form" id="password-form" novalidate>
+          <label class="field">Текущий пароль
+            <input id="current-password" type="password" name="current_password" required autocomplete="current-password">
+            <span id="err-current-password" role="alert"></span>
+          </label>
+          <label class="field">Новый пароль (от 6 символов)
+            <input id="new-password" type="password" name="new_password" minlength="6" required autocomplete="new-password">
+            <span id="err-new-password" role="alert"></span>
+          </label>
+          <button type="submit" class="btn btn-primary">Сменить пароль</button>
+          <button type="button" class="btn btn-outline" id="logout-all">Выйти на всех устройствах</button>
+          <div class="form-status is-hidden" role="status" id="password-status"></div>
+        </form>
       </section>
     </section>
   </main>

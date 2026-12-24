@@ -681,3 +681,8 @@ h3 {
   background: #e9f3ec;
   color: var(--brand);
 }
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
